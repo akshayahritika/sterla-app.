@@ -1,0 +1,185 @@
+/sterla-app
+ ├─ /client
+ │   ├─ /src
+ │   │   ├─ components
+ │   │   │   ├─ Navbar.jsx
+ │   │   │   ├─ GradeSubjectSelector.jsx
+ │   │   │   ├─ ProtectedRoute.jsx
+ │   │   │   └─ GitHubFileUploader.jsx
+ │   │   ├─ pages
+ │   │   │   ├─ Login.jsx
+ │   │   │   ├─ Register.jsx
+ │   │   │   ├─ Dashboard.jsx
+ │   │   │   └─ AssignmentPage.jsx
+ │   │   ├─ App.jsx
+ │   │   ├─ index.jsx
+ │   │   └─ firebase.js
+ │   └─ package.json
+ ├─ /backend
+ │   ├─ index.js
+ │   └─ package.json
+ └─ README.md
+const express = require('express');
+const cors = require('cors');
+const axios = require('axios');
+const multer = require('multer');
+const fs = require('fs');
+require('dotenv').config();
+
+const app = express();
+app.use(cors());
+const upload = multer({ dest: 'temp/' });
+
+const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
+const REPO = 'YOUR_USERNAME/YOUR_REPO';
+
+app.post('/upload', upload.single('file'), async (req, res) => {
+  try {
+    const file = req.file;
+    const fileContent = fs.readFileSync(file.path, { encoding: 'base64' });
+    const path = `submissions/${file.originalname}`;
+
+    const response = await axios.put(
+      `https://api.github.com/repos/${REPO}/contents/${path}`,
+      {
+        message: `Upload ${file.originalname}`,
+        content: fileContent
+      },
+      {
+        headers: {
+          Authorization: `token ${GITHUB_TOKEN}`,
+          'Accept': 'application/vnd.github.v3+json'
+        }
+      }
+    );
+
+    fs.unlinkSync(file.path);
+    res.json({ success: true, url: response.data.content.download_url });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.listen(4000, () => console.log('Backend running on port 4000'));
+npm install express cors axios multer dotenv
+import React, { useState } from 'react';
+import axios from 'axios';
+
+export default function GitHubFileUploader() {
+  const [file, setFile] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [url, setUrl] = useState('');
+
+  const handleUpload = async () => {
+    if (!file) return alert('Select a file first');
+    setLoading(true);
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+      const res = await axios.post('http://localhost:4000/upload', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      setUrl(res.data.url);
+      alert('File uploaded successfully!');
+    } catch (err) {
+      console.error(err);
+      alert('Upload failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="p-4 border rounded mb-4">
+      <h3>Upload to GitHub</h3>
+      <input type="file" onChange={e => setFile(e.target.files[0])} className="mb-2" />
+      <button onClick={handleUpload} disabled={loading} className="px-3 py-1 bg-green-600 text-white rounded">
+        {loading ? 'Uploading...' : 'Upload'}
+      </button>
+      {url && <p className="mt-2">File URL: <a href={url} target="_blank">{url}</a></p>}
+    </div>
+  );
+}
+import React from 'react';
+const SUBJECTS = ['English','Hindi','Maths','Physics','Chemistry','Biology','Social','Computers'];
+const GRADES = Array.from({length:12},(_,i)=>i+1);
+
+export default function GradeSubjectSelector({context,setContext}) {
+  const update = (k,v) => setContext(prev => ({...prev,[k]:v}));
+
+  return (
+    <div className="flex space-x-4 mb-4">
+      <div>
+        <label>Grade</label>
+        <select value={context.grade || ''} onChange={e => update('grade', e.target.value)} className="ml-2 p-2 border rounded">
+          <option value="">Select grade</option>
+          {GRADES.map(g => <option key={g} value={g}>{g}</option>)}
+        </select>
+      </div>
+      <div>
+        <label>Subject</label>
+        <select value={context.subject || ''} onChange={e => update('subject', e.target.value)} className="ml-2 p-2 border rounded">
+          <option value="">Select subject</option>
+          {SUBJECTS.map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
+      </div>
+    </div>
+  );
+}
+import React from 'react';
+
+export default function Navbar() {
+  return (
+    <nav className="bg-blue-600 text-white p-4 flex justify-between">
+      <h1 className="font-bold">STERLA</h1>
+    </nav>
+  );
+}
+import React from 'react';
+import GitHubFileUploader from '../components/GitHubFileUploader';
+
+export default function AssignmentPage() {
+  return (
+    <div>
+      <h2>Assignments</h2>
+      <GitHubFileUploader />
+    </div>
+  );
+}
+import React, { useState } from 'react';
+import GradeSubjectSelector from '../components/GradeSubjectSelector';
+import AssignmentPage from './AssignmentPage';
+
+export default function Dashboard() {
+  const [context, setContext] = useState({});
+
+  return (
+    <div className="p-4">
+      <GradeSubjectSelector context={context} setContext={setContext} />
+      {context.grade && context.subject && <AssignmentPage />}
+    </div>
+  );
+}
+import React from 'react';
+import Navbar from './components/Navbar';
+import Dashboard from './pages/Dashboard';
+
+export default function App() {
+  return (
+    <div>
+      <Navbar />
+      <Dashboard />
+    </div>
+  );
+}
+cd backend
+npm install
+GITHUB_TOKEN=YOUR_PERSONAL_ACCESS_TOKEN node index.js
+cd client
+npm install
+npm start
+
+
+
